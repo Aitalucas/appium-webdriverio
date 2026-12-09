@@ -1,5 +1,7 @@
 # Mobile test automation with Appium and WebdriverIO
 
+[![CI](https://github.com/Aitalucas/appium-webdriverio/actions/workflows/ci.yml/badge.svg)](https://github.com/Aitalucas/appium-webdriverio/actions/workflows/ci.yml)
+
 A study project for automated Android testing, written in TypeScript and using the Page Object pattern.
 
 ## What is tested
