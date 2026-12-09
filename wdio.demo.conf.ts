@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { config as base } from './wdio.conf.ts'
 import { openFromHome } from './test/support/home.ts'
 
+const appVersion = process.env.DEMO_APP_VERSION ?? '2.2.0'
+
 export const config: WebdriverIO.Config = {
   ...base,
   specs: ['./test/specs/demo/**/*.ts'],
@@ -14,7 +16,7 @@ export const config: WebdriverIO.Config = {
     platformName: 'Android',
     'appium:automationName': 'UiAutomator2',
     'appium:deviceName': 'Pixel_7_API_34',
-    'appium:app': fileURLToPath(new URL('./apps/android.wdio.native.app.v2.2.0.apk', import.meta.url)),
+    'appium:app': fileURLToPath(new URL(`./apps/android.wdio.native.app.v${appVersion}.apk`, import.meta.url)),
     'appium:autoLaunch': false
   }],
 

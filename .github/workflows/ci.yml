@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  # Single place to bump the demo app version (also read by wdio.demo.conf.ts)
+  DEMO_APP_VERSION: 2.2.0
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+
+  e2e:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [test, test:demo]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - run: npm ci
+
+      - name: Install Appium driver
+        run: npx appium driver install uiautomator2 || npx appium driver list --installed
+
+      # apps/ is gitignored, so fetch the WebdriverIO demo app for the demo suite
+      - name: Cache demo APK
+        if: matrix.suite == 'test:demo'
+        id: apk-cache
+        uses: actions/cache@v4
+        with:
+          path: apps/android.wdio.native.app.v${{ env.DEMO_APP_VERSION }}.apk
+          key: demo-apk-${{ env.DEMO_APP_VERSION }}
+
+      - name: Download demo APK
+        if: matrix.suite == 'test:demo' && steps.apk-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p apps
+          curl -fsSL -o apps/android.wdio.native.app.v${DEMO_APP_VERSION}.apk \
+            https://github.com/webdriverio/native-demo-app/releases/download/v${DEMO_APP_VERSION}/android.wdio.native.app.v${DEMO_APP_VERSION}.apk
+
+      - name: Run ${{ matrix.suite }} on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          avd-name: Pixel_7_API_34
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: npm run ${{ matrix.suite }}
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.suite }}
+          path: |
+            **/*.log
+            !node_modules/**
+          if-no-files-found: ignore
